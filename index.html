@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Character Profile Timeline</title>
+<style>
+  body {
+    margin: 0;
+    font-family: sans-serif;
+    background: #1d1d1d;
+    color: #ffffff;
+  }
+  header {
+    background: #2a9d8f;
+    padding: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { margin: 0; }
+  button {
+    background: #b697c2;
+    color: #1d1d1d;
+    border: none;
+    padding: 5px 10px;
+    cursor: pointer;
+    border-radius: 4px;
+    margin-left: 4px;
+  }
+  button:hover { opacity: 0.85; }
+  #main {
+    display: flex;
+    padding: 10px;
+    gap: 20px;
+  }
+  .panel {
+    background: #2a9d8f;
+    padding: 10px;
+    border-radius: 8px;
+    flex: 1;
+    overflow-y: auto;
+    max-height: 80vh;
+  }
+  #saveMenu {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.8);
+    display: none;
+    justify-content: center;
+    align-items: center;
+  }
+  #saveMenu .menuContent {
+    background: #1d1d1d;
+    border: 2px solid #b697c2;
+    padding: 20px;
+    border-radius: 10px;
+    width: 400px;
+    color: #ffffff;
+  }
+  input, select {
+    padding: 5px;
+    border: none;
+    border-radius: 4px;
+    margin: 2px 0;
+  }
+  .profile-display img {
+    max-width: 150px;
+    max-height: 150px;
+    display: block;
+    margin-top: 5px;
+    border-radius: 6px;
+  }
+  .timelineContainer {
+    padding: 10px;
+    background: #2a9d8f;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Character Timeline</h1>
+  <button onclick="toggleSaveMenu()">Saves</button>
+</header>
+
+<div id="main">
+  <div class="panel" id="fieldsPanel">
+    <h2>Fields</h2>
+    <div id="fieldsList"></div>
+    <input type="text" id="newFieldName" placeholder="Field Name" />
+    <select id="newFieldType">
+      <option value="text">Text</option>
+      <option value="number">Number</option>
+      <option value="image">Image</option>
+    </select>
+    <button onclick="addField()">Add Field</button>
+  </div>
+
+  <div class="panel" id="charactersPanel">
+    <h2>Characters</h2>
+    <div id="charactersList"></div>
+    <input type="text" id="newCharacterName" placeholder="Character Name" />
+    <button onclick="addCharacter()">Add Character</button>
+  </div>
+
+  <div class="panel" id="profilesPanel">
+    <h2>Profiles at Time <span id="timelinePos">0</span></h2>
+    <div id="profilesAtTime"></div>
+  </div>
+</div>
+
+<div class="timelineContainer">
+  <input type="range" id="timelineRange" min="0" max="0" value="0" />
+</div>
+
+<!-- Save Menu -->
+<div id="saveMenu">
+  <div class="menuContent">
+    <h2>Manage Saves</h2>
+    <div id="savesList"></div>
+    <input type="text" id="saveNameInput" placeholder="Save Name" />
+    <button onclick="createSave()">Save Current World</button>
+    <hr />
+    <button onclick="loadBlank()">Load Blank World</button>
+    <button onclick="closeSaveMenu()">Close</button>
+  </div>
+</div>
+
+<script>
+  console.log("Script started.");
+
+  let fields = [];
+  let characters = {};
+  let saves = {};
+
+  function saveToLocalStorage() {
+    console.log("Saving to localStorage...");
+    localStorage.setItem('charTimelineSaves', JSON.stringify(saves));
+  }
+
+  function loadFromLocalStorage() {
+    let data = localStorage.getItem('charTimelineSaves');
+    if (data) {
+      console.log("Loading saves from localStorage.");
+      saves = JSON.parse(data);
+    } else {
+      console.log("No saves found in localStorage.");
+    }
+  }
+
+  function renderFields() {
+    console.log("Rendering fields...");
+    let list = document.getElementById('fieldsList');
+    list.innerHTML = '';
+    fields.forEach((f,i)=>{
+      let div = document.createElement('div');
+      div.textContent = f.name + ' (' + f.type + ') ';
+      let btn = document.createElement('button');
+      btn.textContent = 'X';
+      btn.onclick = ()=>{ fields.splice(i,1); renderFields(); };
+      div.appendChild(btn);
+      list.appendChild(div);
+    });
+  }
+
+  function addField() {
+    let name = document.getElementById('newFieldName').value.trim();
+    let type = document.getElementById('newFieldType').value;
+    if (!name) return;
+    fields.push({name, type});
+    document.getElementById('newFieldName').value = '';
+    renderFields();
+  }
+
+  function renderCharacters() {
+    console.log("Rendering characters...");
+    let list = document.getElementById('charactersList');
+    list.innerHTML = '';
+    Object.keys(characters).forEach(name=>{
+      let div = document.createElement('div');
+      div.textContent = name + ' ';
+      let btn = document.createElement('button');
+      btn.textContent = '+Profile';
+      btn.onclick = ()=>openProfileEditor(name);
+      div.appendChild(btn);
+      list.appendChild(div);
+    });
+  }
+
+  function addCharacter() {
+    let name = document.getElementById('newCharacterName').value.trim();
+    if (!name) return;
+    if (!characters[name]) characters[name] = [];
+    document.getElementById('newCharacterName').value = '';
+    renderCharacters();
+  }
+
+  function openProfileEditor(charName, profileIndex=null) {
+    console.log("Opening profile editor for " + charName);
+    let spawn = profileIndex !== null ? characters[charName][profileIndex].spawn : 0;
+    let data = profileIndex !== null ? {...characters[charName][profileIndex].data} : {};
+    let form = document.createElement('div');
+    form.innerHTML = '<h3>'+(profileIndex===null?'New':'Edit')+' Profile for '+charName+'</h3>';
+    let spawnInput = document.createElement('input');
+    spawnInput.type = 'number';
+    spawnInput.value = spawn;
+    form.appendChild(document.createTextNode('Spawn: '));
+    form.appendChild(spawnInput);
+    form.appendChild(document.createElement('br'));
+
+    let inputs = {};
+    fields.forEach(f=>{
+      form.appendChild(document.createTextNode(f.name+': '));
+      if (f.type === 'image') {
+        let fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = 'image/*';
+        fileInput.onchange = (e)=>{
+          let file = e.target.files[0];
+          if (file) {
+            let reader = new FileReader();
+            reader.onload = ev => { inputs[f.name] = ev.target.result; };
+            reader.readAsDataURL(file);
+          }
+        };
+        form.appendChild(fileInput);
+      } else {
+        let input = document.createElement('input');
+        input.type = f.type;
+        input.value = data[f.name] || '';
+        inputs[f.name] = input.value;
+        input.oninput = ()=> inputs[f.name] = input.value;
+        form.appendChild(input);
+      }
+      form.appendChild(document.createElement('br'));
+    });
+
+    let saveBtn = document.createElement('button');
+    saveBtn.textContent = 'Save Profile';
+    saveBtn.onclick = ()=>{
+      let profile = {spawn: parseInt(spawnInput.value)||0, data:{}};
+      fields.forEach(f=> profile.data[f.name] = inputs[f.name] || '');
+      if (profileIndex===null) {
+        characters[charName].push(profile);
+      } else {
+        characters[charName][profileIndex] = profile;
+      }
+      updateTimelineRange();
+      renderProfilesAtTimeline(document.getElementById('timelineRange').value);
+      document.body.removeChild(overlay);
+    };
+    form.appendChild(saveBtn);
+
+    let overlay = document.createElement('div');
+    Object.assign(overlay.style,{position:'fixed',top:0,left:0,width:'100%',height:'100%',background:'rgba(0,0,0,0.8)',display:'flex',justifyContent:'center',alignItems:'center'});
+    let box = document.createElement('div');
+    Object.assign(box.style,{background:'#1d1d1d',padding:'20px',borderRadius:'8px'});
+    box.appendChild(form);
+    overlay.appendChild(box);
+    overlay.onclick = (e)=>{ if(e.target===overlay) document.body.removeChild(overlay); };
+    document.body.appendChild(overlay);
+  }
+
+  function renderProfilesAtTimeline(pos) {
+    document.getElementById('timelinePos').textContent = pos;
+    let container = document.getElementById('profilesAtTime');
+    container.innerHTML = '';
+    Object.keys(characters).forEach(name=>{
+      let latest = null;
+      characters[name].forEach(p=>{ if (p.spawn <= pos && (!latest || p.spawn > latest.spawn)) latest = p; });
+      if (latest) {
+        let div = document.createElement('div');
+        div.className = 'profile-display';
+        div.innerHTML = `<h3>${name} (Spawn: ${latest.spawn})</h3>`;
+        fields.forEach(f=>{
+          if (latest.data[f.name]) {
+            if (f.type === 'image') {
+              let img = document.createElement('img');
+              img.src = latest.data[f.name];
+              div.appendChild(img);
+            } else {
+              let p = document.createElement('p');
+              p.textContent = `${f.name}: ${latest.data[f.name]}`;
+              div.appendChild(p);
+            }
+          }
+        });
+        container.appendChild(div);
+      }
+    });
+  }
+
+  document.getElementById('timelineRange').oninput = (e)=>{
+    renderProfilesAtTimeline(parseInt(e.target.value));
+  };
+
+  function updateTimelineRange() {
+    let maxSpawn = 0;
+    Object.values(characters).forEach(list=> list.forEach(p=>{ if (p.spawn>maxSpawn) maxSpawn = p.spawn; }));
+    let range = document.getElementById('timelineRange');
+    range.max = maxSpawn;
+  }
+
+  function toggleSaveMenu() {
+    document.getElementById('saveMenu').style.display = 'flex';
+    renderSaveList();
+  }
+  function closeSaveMenu() {
+    document.getElementById('saveMenu').style.display = 'none';
+  }
+
+  function renderSaveList() {
+    let list = document.getElementById('savesList');
+    list.innerHTML = '';
+    Object.keys(saves).forEach(name=>{
+      let div = document.createElement('div');
+      div.textContent = name + ' ';
+      let loadBtn = document.createElement('button');
+      loadBtn.textContent = 'Load';
+      loadBtn.onclick = ()=>{
+        fields = JSON.parse(JSON.stringify(saves[name].fields));
+        characters = JSON.parse(JSON.stringify(saves[name].characters));
+        renderFields();
+        renderCharacters();
+        updateTimelineRange();
+        renderProfilesAtTimeline(0);
+        closeSaveMenu();
+      };
+      let delBtn = document.createElement('button');
+      delBtn.textContent = 'Del';
+      delBtn.onclick = ()=>{
+        delete saves[name];
+        saveToLocalStorage();
+        renderSaveList();
+      };
+      div.appendChild(loadBtn);
+      div.appendChild(delBtn);
+      list.appendChild(div);
+    });
+  }
+
+  function createSave() {
+    let name = document.getElementById('saveNameInput').value.trim();
+    if (!name) return;
+    saves[name] = {fields: JSON.parse(JSON.stringify(fields)), characters: JSON.parse(JSON.stringify(characters))};
+    saveToLocalStorage();
+    renderSaveList();
+  }
+
+  function loadBlank() {
+    fields = [];
+    characters = {};
+    renderFields();
+    renderCharacters();
+    updateTimelineRange();
+    renderProfilesAtTimeline(0);
+    closeSaveMenu();
+  }
+
+  loadFromLocalStorage();
+  renderFields();
+  renderCharacters();
+  updateTimelineRange();
+  renderProfilesAtTimeline(0);
+
+  console.log("Initialization complete.");
+</script>
+</body>
+</html>
